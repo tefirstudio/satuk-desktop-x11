@@ -1,0 +1,50 @@
+name: Draft release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate version and main history
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+          test -s Cargo.toml
+          test -s Cargo.lock
+          test -s CHANGELOG.md
+          test -s LICENSE
+          if [[ -f sources.tsv ]]; then
+            test -s VERSION
+            test "v$(cat VERSION)" = "$GITHUB_REF_NAME"
+          else
+            cargo metadata --no-deps --format-version 1 --locked | jq -e --arg tag "$GITHUB_REF_NAME" 'any(.packages[]; ("v" + .version) == $tag)'
+          fi
+      - run: bash scripts/check.sh
+  draft:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Create a source release for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          name="${GITHUB_REPOSITORY#*/}-$GITHUB_REF_NAME"
+          git archive --prefix="$name/" --format=tar.gz -o "$name.tar.gz" HEAD
+          sha256sum "$name.tar.gz" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" "$name.tar.gz" SHA256SUMS --draft --verify-tag --generate-notes --title "$name"

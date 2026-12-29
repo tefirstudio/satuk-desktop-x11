@@ -1,0 +1,10 @@
+target/
+*.swp
+*~
+.env
+.env.*
+*.pem
+*.key
+*.qcow2
+*.iso
+.DS_Store
