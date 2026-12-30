@@ -10,3 +10,5 @@
 "arg.unknown" = "Unknown argument: {argument}"
 "arg.missing" = "The option {option} needs a value."
 "launch.failed" = "Could not launch {application}: {error}"
+"ipc.busy" = "The socket {path} already serves another session; this session continues without IPC."
+"ipc.failed" = "The socket {path} could not be served: {error}; this session continues without IPC."

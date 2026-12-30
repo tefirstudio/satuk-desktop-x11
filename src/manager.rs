@@ -11,6 +11,7 @@ use satuk::diagnostic::Diagnostic;
 use satuk::effect::{App, ConfigOutcome, Effect};
 use satuk::event::{Event, Request};
 use satuk::geometry::{Rect, Size};
+use satuk::ipc::{self, IpcError, Server};
 use satuk::output::OutputId;
 use satuk::window::{Flags, Kind, WindowId, WindowSpec};
 use serde_json::json;
@@ -43,6 +44,10 @@ use crate::outputs;
 use crate::struts;
 
 const EVENT_SLICE: usize = 256;
+const IPC_TICK: rustix::event::Timespec = rustix::event::Timespec {
+    tv_sec: 0,
+    tv_nsec: 200_000_000,
+};
 
 pub struct Options {
     pub config: Option<PathBuf>,
@@ -85,6 +90,7 @@ pub struct Manager {
     display: String,
     atoms: Atoms,
     desktop: Desktop,
+    ipc: Option<Server>,
     clients: BTreeMap<WindowId, Client>,
     unmanaged: BTreeMap<WindowId, Unmanaged>,
     order: Vec<WindowId>,
@@ -187,6 +193,46 @@ fn config_path(options: &Options) -> Option<PathBuf> {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
     Some(base.join("satuk-desktop").join("desktop.toml"))
+}
+
+fn ipc_socket_path() -> Option<PathBuf> {
+    match std::env::var("SATUK_SOCKET") {
+        Ok(value) if !value.is_empty() => Some(PathBuf::from(value)),
+        _ => ipc::socket_path(|name| std::env::var(name).ok()),
+    }
+}
+
+fn bind_ipc(trace: &Trace, catalog: &Catalog) -> Option<Server> {
+    let path = ipc_socket_path()?;
+    match Server::bind(&path) {
+        Ok(server) => {
+            trace.emit(
+                "ipc",
+                json!({ "socket": path.display().to_string(), "status": "bound" }),
+            );
+            Some(server)
+        }
+        Err(error) => {
+            let key = if matches!(error, IpcError::Busy(_)) {
+                "ipc.busy"
+            } else {
+                "ipc.failed"
+            };
+            let note = catalog.format(
+                key,
+                &[
+                    ("path", &path.display().to_string()),
+                    ("error", &error.to_string()),
+                ],
+            );
+            trace.message("ipc", &note);
+            trace.emit(
+                "ipc",
+                json!({ "socket": path.display().to_string(), "status": "unavailable" }),
+            );
+            None
+        }
+    }
 }
 
 fn load_config(path: Option<&Path>, catalog: &Catalog) -> (Config, Option<String>) {
@@ -324,12 +370,14 @@ impl Manager {
             }
         }
         let _ = signal_read.set_nonblocking(true);
+        let ipc = bind_ipc(trace, catalog);
         let mut manager = Manager {
             conn,
             root,
             display,
             atoms,
             desktop,
+            ipc,
             clients: BTreeMap::new(),
             unmanaged: BTreeMap::new(),
             order: Vec::new(),
@@ -373,6 +421,7 @@ impl Manager {
                 "randr": manager.randr,
                 "outputs": manager.desktop.outputs().len(),
                 "clients": manager.clients.len(),
+                "socket": manager.ipc.as_ref().map(|server| server.socket().display().to_string()),
                 "version": crate::info::version(),
             }),
         );
@@ -396,6 +445,7 @@ impl Manager {
                 Ok(None) => false,
                 Err(_) => break 'main 1,
             };
+            self.service_ipc();
             if !drained && pending.is_empty() {
                 if self.wait_readable().is_err() {
                     break 'main 1;
@@ -419,14 +469,40 @@ impl Manager {
 
     fn wait_readable(&self) -> io::Result<()> {
         use rustix::event::{PollFd, PollFlags, poll};
-        let mut fds = [
+        let mut fds = vec![
             PollFd::new(self.conn.stream(), PollFlags::IN),
             PollFd::new(&self.signal_read, PollFlags::IN),
         ];
-        match poll(&mut fds, None) {
+        if let Some(server) = self.ipc.as_ref() {
+            fds.push(PollFd::new(server, PollFlags::IN));
+        }
+        let timeout = if self.ipc.is_some() {
+            Some(IPC_TICK)
+        } else {
+            None
+        };
+        match poll(&mut fds, timeout.as_ref()) {
             Ok(_) => Ok(()),
             Err(rustix::io::Errno::INTR) => Ok(()),
             Err(error) => Err(error.into()),
+        }
+    }
+
+    fn service_ipc(&mut self) {
+        let Some(server) = self.ipc.as_mut() else {
+            return;
+        };
+        let mut events = Vec::new();
+        let effects = server.poll(&mut self.desktop, &mut events);
+        if effects.is_empty() {
+            return;
+        }
+        for effect in &effects {
+            self.execute(effect.clone());
+        }
+        self.refresh_ewmh(false);
+        if let Some(server) = self.ipc.as_mut() {
+            server.broadcast(&effects);
         }
     }
 

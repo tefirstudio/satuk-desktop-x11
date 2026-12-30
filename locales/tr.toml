@@ -10,3 +10,5 @@
 "arg.unknown" = "Bilinmeyen seçenek: {argument}"
 "arg.missing" = "{option} seçeneği bir değer bekliyor."
 "launch.failed" = "{application} başlatılamadı: {error}"
+"ipc.busy" = "{path} soketi başka bir oturuma hizmet veriyor; bu oturum IPC olmadan devam ediyor."
+"ipc.failed" = "{path} soketi sunulamadı: {error}; bu oturum IPC olmadan devam ediyor."
