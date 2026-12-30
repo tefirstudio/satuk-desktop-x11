@@ -1,0 +1,26 @@
+[package]
+name = "satuk-desktop-x11"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Native X11 window manager for Satuk Desktop"
+
+[lib]
+name = "satukx11"
+path = "src/lib.rs"
+
+[[bin]]
+name = "satuk-x11"
+path = "src/main.rs"
+
+[dependencies]
+x11rb = { version = "0.14", default-features = false, features = ["libc", "randr", "xtest", "extra-traits"] }
+satuk-desktop-core = { git = "https://github.com/tefirstudio/satuk-desktop-core.git", rev = "f68153a9a4f30d1c1549eeaff2d2e4d260149804" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+signal-hook = "0.3"
+rustix = { version = "1.1", features = ["event", "std", "process"] }
+toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
+
+[lints.rust]
+unsafe_code = "forbid"
