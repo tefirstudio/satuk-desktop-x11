@@ -4,7 +4,7 @@
 
 Independent native X11 window manager for Satuk Desktop using x11rb.
 
-**Stage** · A native X11 window manager runs on an independent X server: selection ownership, EWMH root and client properties, RandR outputs, ICCCM client management, hybrid master-stack tiling, passive key grabs, dialogs, struts and dock panels and the IPC control socket are implemented and verified against Xvfb with `cargo test`. Not implemented yet: compositing, XKB group switching, XDND, frame decorations and restart while clients exist.
+**Stage** · A native X11 window manager runs on an independent X server: selection ownership, EWMH root and client properties, RandR outputs, ICCCM client management, hybrid master-stack tiling, passive key grabs, dialogs, struts and dock panels (including docks whose type only arrives after mapping, which are adopted without ever being tiled or focused) and the IPC control socket are implemented and verified against Xvfb with `cargo test`. Not implemented yet: compositing, XKB group switching, XDND, frame decorations and restart while clients exist.
 
 The binary is `satuk-x11`, the library target is `satukx11`. It reuses the shared policy library `satuk-desktop-core` for every window decision: X events are translated into `satuk::event::Event` values, every `satuk::effect::Effect` is executed against the X server, and no layout policy lives in this repository.
 
