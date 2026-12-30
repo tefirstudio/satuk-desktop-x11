@@ -108,8 +108,9 @@ dependencies = [
 [[package]]
 name = "satuk-desktop-core"
 version = "0.1.0"
-source = "git+https://github.com/tefirstudio/satuk-desktop-core.git?rev=a762556926d2b7a6bebb6297003bc85c3cc4ed59#a762556926d2b7a6bebb6297003bc85c3cc4ed59"
+source = "git+https://github.com/tefirstudio/satuk-desktop-core.git?rev=f68153a9a4f30d1c1549eeaff2d2e4d260149804#f68153a9a4f30d1c1549eeaff2d2e4d260149804"
 dependencies = [
+ "rustix",
  "serde",
  "serde_json",
  "toml_edit",

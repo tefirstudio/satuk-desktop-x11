@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 x11rb = { version = "0.14", default-features = false, features = ["libc", "randr", "xtest", "extra-traits"] }
-satuk-desktop-core = { git = "https://github.com/tefirstudio/satuk-desktop-core.git", rev = "a762556926d2b7a6bebb6297003bc85c3cc4ed59" }
+satuk-desktop-core = { git = "https://github.com/tefirstudio/satuk-desktop-core.git", rev = "f68153a9a4f30d1c1549eeaff2d2e4d260149804" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 signal-hook = "0.3"
