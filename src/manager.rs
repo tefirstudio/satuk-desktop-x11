@@ -767,9 +767,72 @@ impl Manager {
         self.unmanaged.insert(id, Unmanaged { id, window, strut });
     }
 
+    fn release_to_unmanaged(&mut self, id: WindowId, window: Window) {
+        if self.clients.remove(&id).is_none() {
+            return;
+        }
+        self.order.retain(|found| *found != id);
+        self.stacking.retain(|found| *found != id);
+        let _ = ungrab_button(&self.conn, ButtonIndex::ANY, window, ModMask::ANY);
+        let atoms = self.atoms;
+        for property in [
+            atoms.wm_state,
+            atoms.net_frame_extents,
+            atoms.net_wm_allowed_actions,
+            atoms.net_wm_desktop,
+        ] {
+            ewmh::delete(&self.conn, window, property);
+        }
+        self.trace.emit(
+            "adopt",
+            json!({ "window": id.0, "dock": true, "status": "released" }),
+        );
+        self.apply(Event::WindowRemoved(id));
+        self.adopt_unmanaged(window);
+        self.refresh_reserved();
+    }
+
+    fn promote_to_managed(&mut self, id: WindowId, window: Window) {
+        if self.unmanaged.remove(&id).is_none() {
+            return;
+        }
+        self.refresh_reserved();
+        self.trace.emit(
+            "adopt",
+            json!({ "window": id.0, "dock": false, "status": "managed" }),
+        );
+        self.manage(window);
+    }
+
+    fn on_window_type_change(&mut self, window: Window, id: WindowId) {
+        let atoms = self.atoms;
+        if self.clients.contains_key(&id) {
+            let types = hints::read_window_type(&self.conn, window, atoms.net_wm_window_type)
+                .unwrap_or_default();
+            if self.unmanaged_type(&types) {
+                self.release_to_unmanaged(id, window);
+            }
+            return;
+        }
+        if self.unmanaged.contains_key(&id) {
+            let types = hints::read_window_type(&self.conn, window, atoms.net_wm_window_type)
+                .unwrap_or_default();
+            if !self.unmanaged_type(&types) {
+                self.promote_to_managed(id, window);
+            }
+        }
+    }
+
     fn on_configure_request(&mut self, request: ConfigureRequestEvent) {
         let window = request.window;
         let id = WindowId(u64::from(window));
+        if self.clients.contains_key(&id) {
+            let types = hints::read_window_type(&self.conn, window, self.atoms.net_wm_window_type)
+                .unwrap_or_default();
+            if self.unmanaged_type(&types) {
+                self.release_to_unmanaged(id, window);
+            }
+        }
         let managed = self.clients.contains_key(&id);
         let floating = self
             .desktop
@@ -992,6 +1055,10 @@ impl Manager {
                 found.strut = struts::parse(&values);
                 self.refresh_reserved();
             }
+            return Ok(());
+        }
+        if atom == atoms.net_wm_window_type {
+            self.on_window_type_change(window, id);
             return Ok(());
         }
         if !self.clients.contains_key(&id) {
