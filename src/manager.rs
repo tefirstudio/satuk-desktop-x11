@@ -776,7 +776,7 @@ impl Manager {
             .window(id)
             .is_some_and(|found| found.floating.is_some());
         let visible = self.desktop.is_window_visible(id);
-        if !managed || !floating || !visible {
+        if !managed {
             let mut aux = ConfigureWindowAux::new();
             if request.value_mask.contains(ConfigWindow::X) {
                 aux = aux.x(i32::from(request.x));
@@ -791,9 +791,24 @@ impl Manager {
                 aux = aux.height(u32::from(request.height));
             }
             let _ = configure_window(&self.conn, window, &aux);
-            if managed
-                && let Some(current) = self.desktop.window(id).and_then(|found| found.configured)
-            {
+            return;
+        }
+        if !floating || !visible {
+            let current = self
+                .clients
+                .get(&id)
+                .map(|client| client.rect)
+                .unwrap_or_default();
+            let _ = configure_window(
+                &self.conn,
+                window,
+                &ConfigureWindowAux::new()
+                    .x(current.x)
+                    .y(current.y)
+                    .width(current.w.max(0) as u32)
+                    .height(current.h.max(0) as u32),
+            );
+            if let Some(current) = self.desktop.window(id).and_then(|found| found.configured) {
                 self.send_synthetic_configure(window, current);
             }
             return;

@@ -1,5 +1,7 @@
 mod support;
 
+use std::time::{Duration, Instant};
+
 use x11rb::connection::Connection as _;
 use x11rb::protocol::xproto::ConnectionExt as _;
 
@@ -73,8 +75,30 @@ fn oversized_minimum_hints_never_leave_the_work_area() {
             .height(2500),
     );
     let _ = conn.flush();
-    let declined = wait_for(|| geometry(&conn, second.id) == before, TIMEOUT);
-    assert!(declined, "the tiled client accepted a configure request");
+    let deadline = Instant::now() + TIMEOUT;
+    let mut notified = false;
+    while Instant::now() < deadline {
+        match conn.poll_for_event() {
+            Ok(Some(x11rb::protocol::Event::ConfigureNotify(notify))) => {
+                if notify.window == second.id {
+                    notified = true;
+                    break;
+                }
+            }
+            Ok(Some(_)) => {}
+            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+            Err(_) => break,
+        }
+    }
+    assert!(
+        notified,
+        "the tiled client received no synthetic configure notify"
+    );
+    assert_eq!(
+        geometry(&conn, second.id),
+        before,
+        "the tiled client accepted a configure request"
+    );
 
     let status = manager.terminate();
     assert_eq!(status.and_then(|status| status.code()), Some(0));
