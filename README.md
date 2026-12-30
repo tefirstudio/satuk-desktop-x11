@@ -4,15 +4,19 @@
 
 Independent native X11 window manager for Satuk Desktop using x11rb.
 
-**Stage** · Design and acceptance criteria. This repository has no runnable desktop component or published release yet.
+**Stage** · A native X11 window manager runs on an independent X server: selection ownership, EWMH root and client properties, RandR outputs, ICCCM client management, hybrid master-stack tiling, passive key grabs, dialogs, struts and dock panels are implemented and verified against Xvfb with `cargo test`. Not implemented yet: compositing, XKB group switching, XDND, frame decorations, restart while clients exist and the IPC transport.
 
-Deliver a real X11 window manager in Rust using x11rb on an independent Xorg server. This session must function with no parent Wayland compositor and no XWayland. Reuse core window policy.
+The binary is `satuk-x11`, the library target is `satukx11`. It reuses the shared policy library `satuk-desktop-core` for every window decision: X events are translated into `satuk::event::Event` values, every `satuk::effect::Effect` is executed against the X server, and no layout policy lives in this repository.
 
 ## Start here
 
-Read the [implementation scope and acceptance cases](ACCEPTANCE.md) and [desktop architecture](https://github.com/tefirstudio/satuk-desktop). Run `bash scripts/check.sh` at the repository root. It checks project structure today. It enforces formatting, lint, tests and release builds once a Rust manifest exists.
+Run `bash scripts/check.sh` at the repository root. It checks project structure, formatting, lint, tests and a locked release build. The integration tests start their own `Xvfb` displays at or above `:200`, inject keys through the `XTEST` extension and stop every server they started.
 
-Changes belong in this repository. The [integrated source tree](https://github.com/tefirstudio/satuk-desktop/tree/main/components/x11) tracks the verified main revision.
+Configuration is read from `--config <path>` or `$XDG_CONFIG_HOME/satuk-desktop/desktop.toml`. While the core configuration parser is still in development, every rejected or missing file falls back to `Config::default()` with a rendered, localised diagnostic on stderr.
+
+Startup and shutdown print JSON lines on stderr with monotonic timestamps. Startup errors such as "another window manager is running" are localised from the Turkish and English catalogs in `locales/`, selected from `LC_ALL`, `LC_MESSAGES`, `LANG` and `LANGUAGE` with English fallback.
+
+See the [implementation notes and acceptance status](ACCEPTANCE.md) for the supported atoms, the key translation and repeat policy, the unmap counting, the configure request policy and the EWMH feature list.
 
 ## Community
 
