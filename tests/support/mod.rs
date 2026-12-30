@@ -116,6 +116,10 @@ pub struct Manager {
 
 impl Manager {
     pub fn start(display: &Display, language: Option<&str>) -> Manager {
+        Manager::start_with(display, language, &[])
+    }
+
+    pub fn start_with(display: &Display, language: Option<&str>, vars: &[(&str, &str)]) -> Manager {
         let mut command = Command::new(env!("CARGO_BIN_EXE_satuk-x11"));
         command
             .env("DISPLAY", display.name())
@@ -123,6 +127,9 @@ impl Manager {
             .stderr(Stdio::piped());
         if let Some(language) = language {
             command.env("LANG", language);
+        }
+        for (name, value) in vars {
+            command.env(name, value);
         }
         let mut child = command.spawn().expect("spawn satuk-x11");
         let stderr = child.stderr.take();
@@ -132,16 +139,31 @@ impl Manager {
 
     pub fn drain_output(&mut self, deadline: Duration) -> String {
         let mut output = String::new();
-        if let Some(stderr) = self.stderr.as_mut() {
-            let started = Instant::now();
-            while started.elapsed() < deadline {
-                let mut buffer = [0u8; 4096];
-                match stderr.read(&mut buffer) {
+        let Some(mut pipe) = self.stderr.take() else {
+            return output;
+        };
+        let (sender, receiver) = std::sync::mpsc::channel::<Vec<u8>>();
+        std::thread::spawn(move || {
+            let mut buffer = [0u8; 4096];
+            loop {
+                match pipe.read(&mut buffer) {
                     Ok(0) => break,
-                    Ok(count) => output.push_str(&String::from_utf8_lossy(&buffer[..count])),
+                    Ok(count) => {
+                        if sender.send(buffer[..count].to_vec()).is_err() {
+                            break;
+                        }
+                    }
                     Err(ref error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
                     Err(_) => break,
                 }
+            }
+        });
+        let started = Instant::now();
+        while started.elapsed() < deadline {
+            match receiver.recv_timeout(Duration::from_millis(50)) {
+                Ok(chunk) => output.push_str(&String::from_utf8_lossy(&chunk)),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
             }
         }
         output
@@ -206,7 +228,7 @@ pub fn connect(display: &Display) -> (RustConnection, usize) {
     }
 }
 
-pub fn wait_for(predicate: impl Fn() -> bool, deadline: Duration) -> bool {
+pub fn wait_for(mut predicate: impl FnMut() -> bool, deadline: Duration) -> bool {
     let started = Instant::now();
     while started.elapsed() < deadline {
         if predicate() {
