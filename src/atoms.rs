@@ -51,7 +51,7 @@ atoms! {
     net_desktop_names => "_NET_DESKTOP_NAMES",
     net_number_of_desktops => "_NET_NUMBER_OF_DESKTOPS",
     net_current_desktop => "_NET_CURRENT_DESKTOP",
-    net_work_area => "_NET_WORK_AREA",
+    net_work_area => "_NET_WORKAREA",
     net_desktop_viewport => "_NET_DESKTOP_VIEWPORT",
     net_client_list => "_NET_CLIENT_LIST",
     net_client_list_stacking => "_NET_CLIENT_LIST_STACKING",

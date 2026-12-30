@@ -20,6 +20,21 @@ fn outputs_are_enumerated_and_geometry_changes_relayout_clients() {
     let atoms = intern_atoms(&conn, screen);
     let mut manager = Manager::start(&display, None);
 
+    let work_area_atom = x11rb::protocol::xproto::intern_atom(&conn, false, b"_NET_WORKAREA")
+        .expect("workarea atom")
+        .reply()
+        .expect("workarea reply")
+        .atom;
+    let initial = wait_for(
+        || property_u32(&conn, root, work_area_atom) == vec![0, 0, 1366, 768],
+        TIMEOUT,
+    );
+    assert!(
+        initial,
+        "the work area property is missing at startup: {:?}",
+        property_u32(&conn, root, work_area_atom)
+    );
+
     let outputs = enumerate_outputs(&conn, root);
     assert!(
         !outputs.is_empty(),
@@ -62,7 +77,7 @@ fn outputs_are_enumerated_and_geometry_changes_relayout_clients() {
     set_strut(&conn, dock.id, 0, 0, 40, 0);
     map(&conn, dock.id);
     let reserved = wait_for(
-        || property_u32(&conn, root, atoms.net_work_area) == vec![0, 40, 1366, 728],
+        || property_u32(&conn, root, work_area_atom) == vec![0, 40, 1366, 728],
         TIMEOUT,
     );
     assert!(reserved, "the work area did not shrink for the dock strut");
